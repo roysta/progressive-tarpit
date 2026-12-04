@@ -232,11 +232,20 @@ ngx_http_progressive_tarpit_delay(ngx_http_request_t *r)
                    "progressive_tarpit delay handler");
 
     if (wev->delayed) {
+
         if (ngx_handle_write_event(wev, 0) != NGX_OK) {
             ngx_http_finalize_request(r, NGX_HTTP_INTERNAL_SERVER_ERROR);
         }
+
         return;
     }
+
+    /*
+     * We are responsible for continuing the request after our timer fires.
+     * Clear delayed/timedout state as limit_req does, then resume phases.
+     */
+
+    wev->timedout = 0;
 
     if (ngx_handle_read_event(r->connection->read, 0) != NGX_OK) {
         ngx_http_finalize_request(r, NGX_HTTP_INTERNAL_SERVER_ERROR);
