@@ -1,0 +1,39 @@
+# Minimal example for ngx_http_progressive_tarpit_module (PoC).
+# Build nginx with: ./configure --add-dynamic-module=/path/to/progressive-tarpit
+# Load with: load_module modules/ngx_http_progressive_tarpit_module.so;
+
+worker_processes  1;
+
+events {
+    worker_connections  1024;
+}
+
+http {
+    # Identify requestor: IP by default. If behind trusted proxies, configure
+    # real_ip_header/set_real_ip_from first so $binary_remote_addr is correct.
+
+    # Progressive tarpit state: 10m shared zone, decays at 1r/s.
+    progressive_tarpit_zone $binary_remote_addr zone=tarpit:10m rate=1r/s;
+
+    # Limit concurrent connections per requestor (native nginx, others unaffected).
+    limit_conn_zone $binary_remote_addr zone=conn:10m;
+
+    server {
+        listen 8080;
+
+        # Max connections from one identified requestor.
+        limit_conn conn 10;
+        limit_conn_status 429;
+
+        location / {
+            # Progressive delay: base * f(hits), capped.
+            # func: linear | quadratic | exponential
+            progressive_tarpit zone=tarpit func=exponential base=200ms factor=2 max=10s;
+
+            # Optional bandwidth cap for responses.
+            limit_rate 200k;
+
+            return 200 "ok\n";
+        }
+    }
+}
